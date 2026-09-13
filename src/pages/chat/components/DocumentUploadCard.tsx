@@ -6,14 +6,10 @@ import {
   LoaderIcon,
   XIcon,
 } from '../../../components/Icons';
+import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
+import type { UploadedDocument } from '../../../types/document';
 
-export interface UploadedDocument {
-  id: string;
-  name: string;
-  size: number;
-  type: string;
-  uploadedAt: Date;
-}
+export type { UploadedDocument };
 
 interface DocumentUploadCardProps {
   onDocumentReady: (doc: UploadedDocument) => void;
@@ -24,8 +20,10 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 B';
@@ -45,7 +43,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
     }
   };
 
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     setError(null);
     // Allowed extensions: pdf, txt, docx, md, csv, json
     const allowed = /\.(pdf|txt|docx|md|csv|json)$/i;
@@ -54,13 +52,67 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
       return;
     }
 
-    if (file.size > 25 * 1024 * 1024) {
-      setError('File size exceeds the 25MB limit.');
+    if (file.size > 50 * 1024 * 1024) {
+      setError('File size exceeds the 50MB limit.');
       return;
     }
 
     setSelectedFile(file);
-    startUploadSimulation(file);
+    setIsProcessing(true);
+    setUploadProgress(5);
+    setStatusMessage('Generating secure upload authorization...');
+
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
+    try {
+      // 1. Get presigned upload URL from backend
+      const mimeType = file.type || 'application/octet-stream';
+      const response = await getDocumentUploadUrlApi({
+        fileName: file.name,
+        mimeType,
+        fileSize: file.size,
+      });
+
+      if (!response.success || !response.data?.uploadUrl) {
+        throw new Error(response.message || 'Failed to obtain upload authorization URL.');
+      }
+
+      const { uploadUrl, documentId } = response.data;
+
+      // 2. Upload file directly to S3 via presigned PUT URL
+      setStatusMessage('Uploading document to storage...');
+      await uploadFileToPresignedUrl(uploadUrl, file, {
+        signal: abortController.signal,
+        onProgress: (percent) => {
+          const mappedPercent = Math.min(90, Math.max(10, Math.round(percent * 0.9)));
+          setUploadProgress(mappedPercent);
+          setStatusMessage(`Uploading document (${percent}%)...`);
+        },
+      });
+
+      // 3. Complete
+      setUploadProgress(100);
+      setStatusMessage('Document uploaded and ready!');
+      setIsProcessing(false);
+
+      onDocumentReady({
+        id: documentId,
+        name: file.name,
+        size: file.size,
+        type: file.type || 'document',
+        uploadedAt: new Date(),
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return;
+      }
+      setIsProcessing(false);
+      setUploadProgress(null);
+      setError(err?.message || 'Failed to upload document. Please try again.');
+    } finally {
+      abortControllerRef.current = null;
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -78,37 +130,15 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
     }
   };
 
-  const startUploadSimulation = (file: File) => {
-    setIsProcessing(true);
-    setUploadProgress(15);
-
-    const interval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev === null) return 15;
-        if (prev >= 90) {
-          clearInterval(interval);
-          setTimeout(() => {
-            setUploadProgress(100);
-            setIsProcessing(false);
-            onDocumentReady({
-              id: `doc_${Date.now()}`,
-              name: file.name,
-              size: file.size,
-              type: file.type || 'document',
-              uploadedAt: new Date(),
-            });
-          }, 400);
-          return 90;
-        }
-        return prev + 25;
-      });
-    }, 150);
-  };
-
   const handleClear = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
     setSelectedFile(null);
     setUploadProgress(null);
     setIsProcessing(false);
+    setStatusMessage('');
     setError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -154,7 +184,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
           </div>
           <div className="dropzone-text">
             <h3>Click to upload or drag and drop</h3>
-            <p>PDF, TXT, DOCX, MD, or CSV (up to 25MB)</p>
+            <p>PDF, TXT, DOCX, MD, or CSV (up to 50MB)</p>
           </div>
           <div className="supported-badges">
             <span className="file-pill">PDF</span>
@@ -177,7 +207,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
             {!isProcessing && uploadProgress === 100 ? (
               <div className="file-ready-tag">
                 <CheckCircleIcon size={16} />
-                <span>Indexed</span>
+                <span>Uploaded</span>
               </div>
             ) : (
               <button
@@ -193,11 +223,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
 
           <div className="progress-container">
             <div className="progress-label">
-              <span>
-                {isProcessing
-                  ? 'Generating semantic vector embeddings...'
-                  : 'Document ready for Q&A'}
-              </span>
+              <span>{statusMessage || (isProcessing ? 'Processing document...' : 'Document ready')}</span>
               <span>{uploadProgress || 0}%</span>
             </div>
             <div className="progress-bar-track">
@@ -211,7 +237,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
           {isProcessing && (
             <div className="indexing-note">
               <LoaderIcon size={16} />
-              <span>Splitting into semantic chunks and indexing...</span>
+              <span>Direct streaming to S3 bucket...</span>
             </div>
           )}
         </div>
