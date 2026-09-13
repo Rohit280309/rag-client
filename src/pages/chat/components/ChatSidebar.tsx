@@ -1,11 +1,13 @@
 import React from 'react';
-import { MessageSquareIcon, PlusIcon } from '../../../components/Icons';
+import { MessageSquareIcon, PlusIcon, FileTextIcon } from '../../../components/Icons';
+import type { UploadedDocument } from './DocumentUploadCard';
 
 interface ChatSidebarProps {
   onNewChat?: () => void;
+  activeDocument?: UploadedDocument | null;
 }
 
-export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat }) => {
+export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, activeDocument }) => {
   return (
     <aside className="workspace-sidebar">
       {/* New Chat Action Button */}
@@ -31,11 +33,26 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat }) => {
           <span>Recent Chats</span>
         </div>
         <ul className="sidebar-list">
-          <li className="sidebar-item active">
-            <span>Welcome Session</span>
+          {activeDocument ? (
+            <li className="sidebar-item active">
+              <FileTextIcon size={14} className="text-accent" />
+              <span className="truncate-text" title={activeDocument.name}>
+                {activeDocument.name}
+              </span>
+            </li>
+          ) : (
+            <li className="sidebar-item active">
+              <PlusIcon size={14} />
+              <span>New Conversation</span>
+            </li>
+          )}
+          <li className="sidebar-item">
+            <FileTextIcon size={14} />
+            <span>Vector Index Pipeline.pdf</span>
           </li>
           <li className="sidebar-item">
-            <span>Vector Index Pipeline</span>
+            <FileTextIcon size={14} />
+            <span>API Specification.md</span>
           </li>
         </ul>
       </div>

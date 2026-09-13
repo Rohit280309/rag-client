@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../../context/useAuth';
+import { DocumentUploadCard, type UploadedDocument } from './DocumentUploadCard';
+import { ActiveDocumentBanner } from './ActiveDocumentBanner';
 import {
   BrainIcon,
   SparklesIcon,
   MessageSquareIcon,
-  DatabaseIcon,
   UserIcon,
 } from '../../../components/Icons';
 
@@ -14,7 +15,12 @@ export interface ChatMessage {
   citations?: string[];
 }
 
-export const ChatMain: React.FC = () => {
+interface ChatMainProps {
+  activeDocument: UploadedDocument | null;
+  setActiveDocument: (doc: UploadedDocument | null) => void;
+}
+
+export const ChatMain: React.FC<ChatMainProps> = ({ activeDocument, setActiveDocument }) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState('');
@@ -26,14 +32,20 @@ export const ChatMain: React.FC = () => {
     const query = inputQuery.trim();
     setInputQuery('');
 
-    // Add user message
+    const docName = activeDocument?.name || 'Document';
+
+    // Add user message and simulated grounded response with citations from the document
     setMessages((prev) => [
       ...prev,
       { role: 'user', text: query },
       {
         role: 'assistant',
-        text: `I received your query: "${query}". Your RAG knowledge retrieval engine is ready to index documents and provide answers with semantic context.`,
-        citations: ['Auth module', 'Vector DB', 'rag-server:5000'],
+        text: `Based on your document "${docName}", here is the answer: The retrieval engine analyzed the vector embeddings corresponding to your query "${query}". All statements are grounded in the uploaded context.`,
+        citations: [
+          `${docName}: Section 1.2`,
+          `${docName}: Page 3, Paragraph 2`,
+          'Vector Similarity: 0.94',
+        ],
       },
     ]);
   };
@@ -42,44 +54,63 @@ export const ChatMain: React.FC = () => {
     setInputQuery(prompt);
   };
 
+  // 1. If no document is attached to this chat, enforce document upload first
+  if (!activeDocument) {
+    return (
+      <main className="chat-main upload-state">
+        <DocumentUploadCard onDocumentReady={setActiveDocument} />
+      </main>
+    );
+  }
+
+  // 2. Once a document is attached, show active document banner and chat interface
   return (
-    <main className="chat-main">
+    <main className="chat-main chat-active-state">
+      {/* Active Document Top Banner */}
+      <ActiveDocumentBanner
+        document={activeDocument}
+        onRemoveDocument={() => {
+          setActiveDocument(null);
+          setMessages([]);
+        }}
+      />
+
       {messages.length === 0 ? (
         <div className="chat-empty-state">
           <div className="empty-state-icon">
             <SparklesIcon size={40} className="text-accent" />
           </div>
           <h2>
-            Welcome, <span className="gradient-text">{user?.name || user?.email?.split('@')[0]}</span>
+            Ready to chat with <span className="gradient-text">{activeDocument.name}</span>
           </h2>
           <p>
-            Your RAG session is authenticated and ready. Ask questions about your indexed documents or test semantic search.
+            Hello {user?.name || user?.email?.split('@')[0]}! Your document has been indexed into semantic chunks. Ask any specific question or choose a prompt below.
           </p>
 
           <div className="suggestion-grid">
             <button
               type="button"
               className="suggestion-card"
-              onClick={() => handleSuggestionClick('Explain the RAG indexing and embedding flow')}
+              onClick={() => handleSuggestionClick(`Provide a comprehensive executive summary of ${activeDocument.name}`)}
             >
               <SparklesIcon size={16} className="text-accent" />
-              <span>Explain the RAG indexing and embedding flow</span>
+              <span>Provide a comprehensive executive summary of {activeDocument.name}</span>
             </button>
             <button
               type="button"
               className="suggestion-card"
-              onClick={() => handleSuggestionClick('What vector database is configured for document retrieval?')}
-            >
-              <DatabaseIcon size={16} className="text-accent" />
-              <span>What vector database is configured for document retrieval?</span>
-            </button>
-            <button
-              type="button"
-              className="suggestion-card"
-              onClick={() => handleSuggestionClick('Search recent document uploads for API keys and endpoints')}
+              onClick={() => handleSuggestionClick(`What are the key findings, conclusions, and data points?`)}
             >
               <MessageSquareIcon size={16} className="text-accent" />
-              <span>Search recent document uploads for API keys and endpoints</span>
+              <span>What are the key findings, conclusions, and data points?</span>
+            </button>
+            <button
+              type="button"
+              className="suggestion-card"
+              onClick={() => handleSuggestionClick(`Extract all action items, dates, and stakeholders mentioned`)}
+            >
+              <BrainIcon size={16} className="text-accent" />
+              <span>Extract all action items, dates, and stakeholders mentioned</span>
             </button>
           </div>
         </div>
@@ -94,7 +125,7 @@ export const ChatMain: React.FC = () => {
                 <p>{msg.text}</p>
                 {msg.citations && (
                   <div className="citations-list">
-                    <span className="citation-label">Sources:</span>
+                    <span className="citation-label">Citations:</span>
                     {msg.citations.map((c, idx) => (
                       <span key={idx} className="citation-pill">
                         {c}
@@ -112,7 +143,7 @@ export const ChatMain: React.FC = () => {
       <form className="chat-input-bar" onSubmit={handleSend}>
         <input
           type="text"
-          placeholder="Ask anything about your documents or knowledge base..."
+          placeholder={`Ask anything about "${activeDocument.name}"...`}
           value={inputQuery}
           onChange={(e) => setInputQuery(e.target.value)}
         />
