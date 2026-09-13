@@ -2,7 +2,8 @@ import React from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { AuthScreen } from './pages/auth';
-import { ChatDashboard } from './components/ChatDashboard';
+import { ChatDashboard } from './pages/chat';
+
 
 import { BrainIcon, LoaderIcon } from './components/Icons';
 
