@@ -70,7 +70,7 @@ export const ChatDashboard: React.FC = () => {
       <div className="workspace-container">
         {/* Knowledge Sidebar */}
         <aside className="workspace-sidebar">
-          <div className="sidebar-section">
+          {/* <div className="sidebar-section">
             <div className="sidebar-section-header">
               <DatabaseIcon size={16} />
               <span>Knowledge Stores</span>
@@ -89,7 +89,7 @@ export const ChatDashboard: React.FC = () => {
                 <span>Codebase Embeddings</span>
               </li>
             </ul>
-          </div>
+          </div> */}
 
           <div className="sidebar-section">
             <div className="sidebar-section-header">
@@ -104,13 +104,6 @@ export const ChatDashboard: React.FC = () => {
                 <span>Vector Index Pipeline</span>
               </li>
             </ul>
-          </div>
-
-          <div className="sidebar-footer">
-            <div className="server-status">
-              <span className="status-dot pulsating" />
-              <span>Backend: Connected (Port 5000)</span>
-            </div>
           </div>
         </aside>
 
