@@ -1,170 +1,279 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../../context/useAuth';
-import { DocumentUploadCard, type UploadedDocument } from './DocumentUploadCard';
-import { ActiveDocumentBanner } from './ActiveDocumentBanner';
 import {
   BrainIcon,
   SparklesIcon,
   MessageSquareIcon,
   UserIcon,
   LoaderIcon,
+  PaperclipIcon,
+  FileTextIcon,
+  XIcon,
 } from '../../../components/Icons';
-import { askChatQuestionApi } from '../../../api/chat';
+import { MarkdownView } from '../../../components/MarkdownView';
+import { ChatSources } from './ChatSources';
+import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
+import type { UploadedDocument } from '../../../types/document';
+import type { ChatSource } from '../../../api/chat';
 
 export interface ChatMessage {
+  id?: string;
   role: 'user' | 'assistant';
   text: string;
-  citations?: string[];
+  sources?: ChatSource[];
 }
 
 interface ChatMainProps {
-  activeDocument: UploadedDocument | null;
-  setActiveDocument: (doc: UploadedDocument | null) => void;
+  currentChatId: string | null;
+  messages: ChatMessage[];
+  attachedDocuments: UploadedDocument[];
+  onSendMessage: (query: string) => Promise<void>;
+  onAttachDocument: (doc: UploadedDocument) => Promise<void>;
+  onRemoveDocument: (docId: string) => Promise<void>;
+  isLoading: boolean;
 }
 
-export const ChatMain: React.FC<ChatMainProps> = ({ activeDocument, setActiveDocument }) => {
+export const ChatMain: React.FC<ChatMainProps> = ({
+  currentChatId,
+  messages,
+  attachedDocuments,
+  onSendMessage,
+  onAttachDocument,
+  onRemoveDocument,
+  isLoading,
+}) => {
   const { user } = useAuth();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadFileName, setUploadFileName] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+  }, [messages, isLoading, isUploading]);
 
-  const handleSend = async (e: React.FormEvent) => {
+  const formatFileSize = (bytes: number): string => {
+    if (!bytes || bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  };
+
+  const handleFileUpload = async (file: File) => {
+    setUploadError(null);
+    const allowed = /\.(pdf|txt|docx|md|csv|json)$/i;
+    if (!allowed.test(file.name)) {
+      setUploadError('Supported formats: PDF, TXT, DOCX, MD, CSV, JSON.');
+      return;
+    }
+
+    if (file.size > 50 * 1024 * 1024) {
+      setUploadError('File size exceeds the 50MB limit.');
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadFileName(file.name);
+    setUploadProgress(10);
+
+    try {
+      const mimeType = file.type || 'application/octet-stream';
+      const response = await getDocumentUploadUrlApi({
+        fileName: file.name,
+        mimeType,
+        fileSize: file.size,
+      });
+
+      if (!response.success || !response.data?.uploadUrl) {
+        throw new Error(response.message || 'Failed to authorize document upload.');
+      }
+
+      const { uploadUrl, documentId } = response.data;
+
+      await uploadFileToPresignedUrl(uploadUrl, file, {
+        onProgress: (percent) => {
+          setUploadProgress(percent);
+        },
+      });
+
+      setUploadProgress(100);
+
+      const newDoc: UploadedDocument = {
+        id: documentId,
+        name: file.name,
+        size: file.size,
+        type: file.type || 'document',
+        uploadedAt: new Date(),
+      };
+
+      await onAttachDocument(newDoc);
+    } catch (err: any) {
+      setUploadError(err?.message || 'Failed to upload document.');
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(null);
+      setUploadFileName('');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      handleFileUpload(e.target.files[0]);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputQuery.trim() || isLoading) return;
 
     const query = inputQuery.trim();
     setInputQuery('');
-
-    // Add user message to thread
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: query },
-    ]);
-
-    setIsLoading(true);
-
-    try {
-      const response = await askChatQuestionApi({ question: query });
-      const data = response.data;
-
-      let displayText = '';
-      if (Array.isArray(data)) {
-        displayText = `Answer generated`;
-      } else if (typeof data === 'string') {
-        displayText = data;
-      } else {
-        displayText = JSON.stringify(data, null, 2);
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: displayText,
-        },
-      ]);
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: `Error: ${err?.message || 'Failed to get answer from server.'}`,
-        },
-      ]);
-    } finally {
-      setIsLoading(false);
-    }
+    await onSendMessage(query);
   };
 
   const handleSuggestionClick = (prompt: string) => {
     setInputQuery(prompt);
   };
 
-  // 1. If no document is attached to this chat, enforce document upload first
-  if (!activeDocument) {
-    return (
-      <main className="chat-main upload-state">
-        <DocumentUploadCard onDocumentReady={setActiveDocument} />
-      </main>
-    );
-  }
+  const activeDocPlaceholder =
+    attachedDocuments.length === 1
+      ? `Ask anything about "${attachedDocuments[0]?.name}"...`
+      : attachedDocuments.length > 1
+      ? `Ask questions across ${attachedDocuments.length} attached documents...`
+      : 'Ask a question, or attach a document...';
 
-  // 2. Once a document is attached, show active document banner and chat interface
   return (
     <main className="chat-main chat-active-state">
-      {/* Active Document Top Banner */}
-      <ActiveDocumentBanner
-        document={activeDocument}
-        onRemoveDocument={() => {
-          setActiveDocument(null);
-          setMessages([]);
-        }}
+      {/* Hidden File Input for Paperclip / Attach Document Button */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept=".pdf,.txt,.docx,.md,.csv,.json"
+        style={{ display: 'none' }}
+        onChange={handleFileInputChange}
       />
 
-      {/* Scrollable Middle Container */}
+      {/* Scrollable middle container */}
       <div className="chat-scroll-area">
+        {uploadError && (
+          <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+            <span>{uploadError}</span>
+          </div>
+        )}
+
         {messages.length === 0 ? (
           <div className="chat-empty-state">
             <div className="empty-state-icon">
               <SparklesIcon size={36} className="text-accent" />
             </div>
-            <h2>
-              Ready to chat with <span className="gradient-text">{activeDocument.name}</span>
-            </h2>
-            <p>
-              Hello {user?.name || user?.email?.split('@')[0]}! Your document has been indexed into semantic chunks. Ask any specific question or choose a prompt below.
-            </p>
 
-            <div className="suggestion-grid">
-              <button
-                type="button"
-                className="suggestion-card"
-                onClick={() => handleSuggestionClick(`Provide a comprehensive executive summary of ${activeDocument.name}`)}
-              >
-                <SparklesIcon size={16} className="text-accent" />
-                <span>Provide a comprehensive executive summary of {activeDocument.name}</span>
-              </button>
-              <button
-                type="button"
-                className="suggestion-card"
-                onClick={() => handleSuggestionClick(`What are the key findings, conclusions, and data points?`)}
-              >
-                <MessageSquareIcon size={16} className="text-accent" />
-                <span>What are the key findings, conclusions, and data points?</span>
-              </button>
-              <button
-                type="button"
-                className="suggestion-card"
-                onClick={() => handleSuggestionClick(`Extract all action items, dates, and stakeholders mentioned`)}
-              >
-                <BrainIcon size={16} className="text-accent" />
-                <span>Extract all action items, dates, and stakeholders mentioned</span>
-              </button>
-            </div>
+            {attachedDocuments.length > 0 ? (
+              <>
+                <h2>
+                  Ready to chat with{' '}
+                  <span className="gradient-text">
+                    {attachedDocuments.map((d) => d.name).join(', ')}
+                  </span>
+                </h2>
+                <p>
+                  Hello {user?.name || user?.email?.split('@')[0]}! Your document(s) are attached and ready for question answering. Ask anything or pick a suggestion below.
+                </p>
+
+                <div className="suggestion-grid">
+                  <button
+                    type="button"
+                    className="suggestion-card"
+                    onClick={() =>
+                      handleSuggestionClick(
+                        `Provide a comprehensive summary of ${attachedDocuments[0]?.name}`
+                      )
+                    }
+                  >
+                    <SparklesIcon size={16} className="text-accent" />
+                    <span>Provide a comprehensive summary of {attachedDocuments[0]?.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="suggestion-card"
+                    onClick={() =>
+                      handleSuggestionClick('What are the key findings, conclusions, and data points?')
+                    }
+                  >
+                    <MessageSquareIcon size={16} className="text-accent" />
+                    <span>What are the key findings, conclusions, and data points?</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="suggestion-card"
+                    onClick={() =>
+                      handleSuggestionClick('Extract all action items, dates, and stakeholders mentioned')
+                    }
+                  >
+                    <BrainIcon size={16} className="text-accent" />
+                    <span>Extract all action items, dates, and stakeholders mentioned</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>
+                  How can I help you <span className="gradient-text">today?</span>
+                </h2>
+                <p>
+                  Upload and attach documents to ground your answers in specific knowledge, or ask a question directly.
+                </p>
+
+                <div className="suggestion-grid">
+                  <button
+                    type="button"
+                    className="suggestion-card"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <PaperclipIcon size={16} className="text-accent" />
+                    <span>Attach a document (PDF, TXT, DOCX, CSV) to this conversation</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="suggestion-card"
+                    onClick={() =>
+                      handleSuggestionClick('Explain what documents are currently indexed in the system')
+                    }
+                  >
+                    <MessageSquareIcon size={16} className="text-accent" />
+                    <span>Explain what documents are currently indexed in the system</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           <div className="chat-thread">
             {messages.map((msg, i) => (
-              <div key={i} className={`chat-message ${msg.role}`}>
+              <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                 <div className="message-avatar">
                   {msg.role === 'assistant' ? <BrainIcon size={18} /> : <UserIcon size={18} />}
                 </div>
                 <div className="message-body">
-                  <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{msg.text}</p>
-                  {msg.citations && (
-                    <div className="citations-list">
-                      <span className="citation-label">Citations:</span>
-                      {msg.citations.map((c, idx) => (
-                        <span key={idx} className="citation-pill">
-                          {c}
-                        </span>
-                      ))}
-                    </div>
+                  {msg.role === 'assistant' ? (
+                    <>
+                      <MarkdownView content={msg.text} />
+                      {msg.sources && msg.sources.length > 0 && (
+                        <ChatSources
+                          sources={msg.sources}
+                          activeDocument={attachedDocuments[0] || null}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <p className="user-message-text">{msg.text}</p>
                   )}
                 </div>
               </div>
@@ -185,17 +294,72 @@ export const ChatMain: React.FC<ChatMainProps> = ({ activeDocument, setActiveDoc
         )}
       </div>
 
-      {/* Sticky Bottom Message Box */}
+      {/* Sticky Bottom Message Box with Attached Document Pills */}
       <div className="chat-input-sticky-wrapper">
-        <form className="chat-input-bar" onSubmit={handleSend}>
+        {/* Attached Document Badges displayed right inside/above the input box */}
+        {(attachedDocuments.length > 0 || isUploading) && (
+          <div className="input-attached-docs">
+            {attachedDocuments.map((doc) => (
+              <div key={doc.id} className="input-doc-pill">
+                <div className="input-doc-icon">
+                  <FileTextIcon size={14} />
+                </div>
+                <span className="input-doc-name" title={doc.name}>
+                  {doc.name}
+                </span>
+                {doc.size ? (
+                  <span className="input-doc-size">({formatFileSize(doc.size)})</span>
+                ) : null}
+                <button
+                  type="button"
+                  className="input-doc-remove-btn"
+                  onClick={() => onRemoveDocument(doc.id)}
+                  title="Detach document from this chat"
+                >
+                  <XIcon size={12} />
+                </button>
+              </div>
+            ))}
+
+            {isUploading && (
+              <div className="input-doc-pill uploading">
+                <div className="input-doc-icon">
+                  <LoaderIcon size={13} />
+                </div>
+                <span className="input-doc-name" title={uploadFileName}>
+                  Uploading {uploadFileName}
+                </span>
+                <span className="input-doc-size">({uploadProgress || 0}%)</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        <form className="chat-input-bar" onSubmit={handleSubmit}>
+          {/* Attach Document Button */}
+          <button
+            type="button"
+            className="attach-doc-btn"
+            onClick={() => fileInputRef.current?.click()}
+            title="Attach a document to this chat"
+            disabled={isUploading}
+          >
+            <PaperclipIcon size={18} />
+          </button>
+
           <input
             type="text"
-            placeholder={`Ask anything about "${activeDocument.name}"...`}
+            placeholder={activeDocPlaceholder}
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
             disabled={isLoading}
           />
-          <button type="submit" className="send-query-btn" disabled={!inputQuery.trim() || isLoading}>
+
+          <button
+            type="submit"
+            className="send-query-btn"
+            disabled={!inputQuery.trim() || isLoading}
+          >
             {isLoading ? <LoaderIcon size={16} /> : 'Send'}
           </button>
         </form>
@@ -203,3 +367,5 @@ export const ChatMain: React.FC<ChatMainProps> = ({ activeDocument, setActiveDoc
     </main>
   );
 };
+
+export default ChatMain;

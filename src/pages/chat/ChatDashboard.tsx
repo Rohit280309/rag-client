@@ -1,16 +1,175 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ChatHeader } from './components/ChatHeader';
 import { ChatSidebar } from './components/ChatSidebar';
-import { ChatMain } from './components/ChatMain';
-import type { UploadedDocument } from './components/DocumentUploadCard';
+import { ChatMain, type ChatMessage } from './components/ChatMain';
+import {
+  getChatsApi,
+  getChatDetailsApi,
+  deleteChatApi,
+  attachDocumentToChatApi,
+  detachDocumentFromChatApi,
+  askChatQuestionApi,
+  type ChatItem,
+} from '../../api/chat';
+import type { UploadedDocument } from '../../types/document';
 
 export const ChatDashboard: React.FC = () => {
-  const [activeDocument, setActiveDocument] = useState<UploadedDocument | null>(null);
-  const [chatSessionKey, setChatSessionKey] = useState(0);
+  const [chats, setChats] = useState<ChatItem[]>([]);
+  const [currentChatId, setCurrentChatId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [attachedDocuments, setAttachedDocuments] = useState<UploadedDocument[]>([]);
+  const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+
+  const fetchChats = useCallback(async (selectFirst = false) => {
+    try {
+      setIsLoadingChats(true);
+      const res = await getChatsApi();
+      if (res.success && res.data) {
+        setChats(res.data);
+        if (selectFirst && res.data.length > 0 && !currentChatId) {
+          const firstChat = res.data[0];
+          if (firstChat) {
+            loadChatDetails(firstChat.id);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load chats:', err);
+    } finally {
+      setIsLoadingChats(false);
+    }
+  }, [currentChatId]);
+
+  useEffect(() => {
+    fetchChats(true);
+  }, []);
+
+  const loadChatDetails = async (chatId: string) => {
+    try {
+      setCurrentChatId(chatId);
+      const res = await getChatDetailsApi(chatId);
+      if (res.success && res.data) {
+        const chat = res.data;
+
+        // Map messages
+        const mappedMessages: ChatMessage[] = (chat.messages || []).map((m) => ({
+          id: m.id,
+          role: m.role as 'user' | 'assistant',
+          text: m.content,
+          sources: m.sources,
+        }));
+        setMessages(mappedMessages);
+
+        // Map attached documents
+        const mappedDocs: UploadedDocument[] = (chat.documents || []).map((d) => ({
+          id: d.documentId,
+          name: d.document?.fileName || 'Document',
+          size: d.document?.fileSize || 0,
+          type: d.document?.mimeType || 'document',
+          uploadedAt: d.createdAt ? new Date(d.createdAt) : new Date(),
+        }));
+        setAttachedDocuments(mappedDocs);
+      }
+    } catch (err) {
+      console.error('Failed to load chat details:', err);
+    }
+  };
+
+  const handleSelectChat = (chatId: string) => {
+    if (chatId === currentChatId) return;
+    loadChatDetails(chatId);
+  };
 
   const handleNewChat = () => {
-    setActiveDocument(null);
-    setChatSessionKey((prev) => prev + 1);
+    setCurrentChatId(null);
+    setMessages([]);
+    setAttachedDocuments([]);
+  };
+
+  const handleDeleteChat = async (chatId: string) => {
+    try {
+      await deleteChatApi(chatId);
+      setChats((prev) => prev.filter((c) => c.id !== chatId));
+      if (currentChatId === chatId) {
+        handleNewChat();
+      }
+    } catch (err) {
+      console.error('Failed to delete chat:', err);
+    }
+  };
+
+  const handleAttachDocument = async (doc: UploadedDocument) => {
+    // If we're already in a chat, link it on the backend
+    if (currentChatId) {
+      try {
+        await attachDocumentToChatApi(currentChatId, doc.id);
+        fetchChats();
+      } catch (err) {
+        console.error('Failed to attach document to chat:', err);
+      }
+    }
+
+    setAttachedDocuments((prev) => {
+      if (prev.some((d) => d.id === doc.id)) return prev;
+      return [...prev, doc];
+    });
+  };
+
+  const handleRemoveDocument = async (docId: string) => {
+    if (currentChatId) {
+      try {
+        await detachDocumentFromChatApi(currentChatId, docId);
+        fetchChats();
+      } catch (err) {
+        console.error('Failed to detach document from chat:', err);
+      }
+    }
+
+    setAttachedDocuments((prev) => prev.filter((d) => d.id !== docId));
+  };
+
+  const handleSendMessage = async (query: string) => {
+    // Optimistic user message
+    setMessages((prev) => [...prev, { role: 'user', text: query }]);
+    setIsSending(true);
+
+    try {
+      const response = await askChatQuestionApi({
+        question: query,
+        chatId: currentChatId || undefined,
+        documentId: attachedDocuments[0]?.id,
+      });
+
+      const data = response.data;
+      if (data) {
+        if (!currentChatId && data.chatId) {
+          setCurrentChatId(data.chatId);
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            text: data.answer,
+            sources: data.sources,
+          },
+        ]);
+
+        // Refresh sidebar so title and active chat are updated
+        fetchChats();
+      }
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text: `Error: ${err?.message || 'Failed to get answer from server.'}`,
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -22,15 +181,23 @@ export const ChatDashboard: React.FC = () => {
       <div className="workspace-container">
         {/* Knowledge / Sessions Sidebar */}
         <ChatSidebar
+          chats={chats}
+          currentChatId={currentChatId}
+          onSelectChat={handleSelectChat}
           onNewChat={handleNewChat}
-          activeDocument={activeDocument}
+          onDeleteChat={handleDeleteChat}
+          isLoading={isLoadingChats}
         />
 
         {/* Main Chat Area */}
         <ChatMain
-          key={chatSessionKey}
-          activeDocument={activeDocument}
-          setActiveDocument={setActiveDocument}
+          currentChatId={currentChatId}
+          messages={messages}
+          attachedDocuments={attachedDocuments}
+          onSendMessage={handleSendMessage}
+          onAttachDocument={handleAttachDocument}
+          onRemoveDocument={handleRemoveDocument}
+          isLoading={isSending}
         />
       </div>
     </div>
