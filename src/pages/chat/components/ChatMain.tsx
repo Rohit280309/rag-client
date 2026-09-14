@@ -11,7 +11,6 @@ import {
   XIcon,
 } from '../../../components/Icons';
 import { MarkdownView } from '../../../components/MarkdownView';
-import { ChatSources } from './ChatSources';
 import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
 import type { UploadedDocument } from '../../../types/document';
 import type { ChatSource } from '../../../api/chat';
@@ -263,32 +262,20 @@ export const ChatMain: React.FC<ChatMainProps> = ({
                 </div>
                 <div className="message-body">
                   {msg.role === 'assistant' ? (
-                    <>
+                    msg.text ? (
                       <MarkdownView content={msg.text} />
-                      {msg.sources && msg.sources.length > 0 && (
-                        <ChatSources
-                          sources={msg.sources}
-                          activeDocument={attachedDocuments[0] || null}
-                        />
-                      )}
-                    </>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', opacity: 0.75, padding: '0.25rem 0' }}>
+                        <LoaderIcon size={16} />
+                        <span style={{ fontSize: '0.88rem' }}>Thinking & retrieving knowledge...</span>
+                      </div>
+                    )
                   ) : (
                     <p className="user-message-text">{msg.text}</p>
                   )}
                 </div>
               </div>
             ))}
-
-            {isLoading && (
-              <div className="chat-message assistant">
-                <div className="message-avatar">
-                  <LoaderIcon size={18} />
-                </div>
-                <div className="message-body">
-                  <p style={{ opacity: 0.7 }}>Thinking & generating response...</p>
-                </div>
-              </div>
-            )}
             <div ref={messagesEndRef} />
           </div>
         )}

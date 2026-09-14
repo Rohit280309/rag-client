@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, API_BASE, TOKEN_STORAGE_KEY } from './api';
 import type { ApiResponse } from '../types/auth';
 
 export interface ChatDocumentItem {
@@ -92,4 +92,103 @@ export async function askChatQuestionApi(
   payload: ChatAnswerPayload
 ): Promise<ApiResponse<ChatAnswerData>> {
   return api.post<ApiResponse<ChatAnswerData>>('/chat/answer', payload);
+}
+
+export interface StreamCallbacks {
+  onMeta?: (meta: { chatId: string; userMessage?: MessageItem }) => void;
+  onChunk: (chunkText: string) => void;
+  onDone?: () => void;
+  onError?: (error: string) => void;
+  signal?: AbortSignal;
+}
+
+export async function askChatQuestionStreamApi(
+  payload: ChatAnswerPayload,
+  callbacks: StreamCallbacks
+): Promise<void> {
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  const response = await fetch(`${API_BASE}/chat/answer-stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+    signal: callbacks.signal,
+  });
+
+  if (!response.ok) {
+    let errorMsg = `Stream request failed with status ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.message) errorMsg = errJson.message;
+    } catch {
+      // ignore
+    }
+    callbacks.onError?.(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  if (!response.body) {
+    throw new Error('ReadableStream not supported by response');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data: ')) {
+          const jsonStr = trimmed.slice(6);
+          try {
+            const parsed = JSON.parse(jsonStr);
+            if (parsed.type === 'chunk' && parsed.text) {
+              callbacks.onChunk(parsed.text);
+            } else if (parsed.type === 'meta') {
+              callbacks.onMeta?.(parsed);
+            } else if (parsed.type === 'done') {
+              callbacks.onDone?.();
+            } else if (parsed.type === 'error') {
+              callbacks.onError?.(parsed.message || 'Stream error');
+            }
+          } catch {
+            // ignore malformed line
+          }
+        }
+      }
+    }
+
+    if (buffer.trim().startsWith('data: ')) {
+      const jsonStr = buffer.trim().slice(6);
+      try {
+        const parsed = JSON.parse(jsonStr);
+        if (parsed.type === 'chunk' && parsed.text) {
+          callbacks.onChunk(parsed.text);
+        } else if (parsed.type === 'meta') {
+          callbacks.onMeta?.(parsed);
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    callbacks.onDone?.();
+  } catch (err: any) {
+    if (err.name === 'AbortError') {
+      callbacks.onDone?.();
+      return;
+    }
+    callbacks.onError?.(err?.message || 'Streaming failed');
+    throw err;
+  }
 }

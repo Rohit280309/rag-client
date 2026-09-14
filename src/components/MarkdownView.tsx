@@ -67,10 +67,20 @@ const CodeBlock: React.FC<{ language?: string; code: string }> = ({ language, co
   );
 };
 
+interface ListItemData {
+  num?: number;
+  text: string;
+  subItems?: string[];
+}
+
+interface ListBuffer {
+  type: 'ul' | 'ol';
+  items: ListItemData[];
+}
+
 export const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
   if (!content) return null;
 
-  // 1. Process fenced code blocks first
   const elements: React.ReactNode[] = [];
   const lines = content.replace(/\r\n/g, '\n').split('\n');
 
@@ -78,7 +88,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
   let codeLang = '';
   let codeBuffer: string[] = [];
 
-  let listBuffer: { type: 'ul' | 'ol'; items: string[] } | null = null;
+  let listBuffer: ListBuffer | null = null;
   let paragraphBuffer: string[] = [];
 
   const flushParagraph = () => {
@@ -98,22 +108,42 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
   const flushList = () => {
     if (listBuffer && listBuffer.items.length > 0) {
       const isUl = listBuffer.type === 'ul';
-      const items = listBuffer.items.map((itemText, idx) => (
-        <li key={idx} className="md-list-item">
-          {renderInlineText(itemText)}
-        </li>
-      ));
-
       if (isUl) {
         elements.push(
           <ul key={`ul-${elements.length}`} className="md-unordered-list">
-            {items}
+            {listBuffer.items.map((item, idx) => (
+              <li key={idx} className="md-list-item">
+                <div>{renderInlineText(item.text)}</div>
+                {item.subItems && item.subItems.length > 0 && (
+                  <ul className="md-unordered-list md-sub-list">
+                    {item.subItems.map((sub, sIdx) => (
+                      <li key={sIdx} className="md-list-item">
+                        {renderInlineText(sub)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
           </ul>
         );
       } else {
         elements.push(
           <ol key={`ol-${elements.length}`} className="md-ordered-list">
-            {items}
+            {listBuffer.items.map((item, idx) => (
+              <li key={idx} value={item.num} className="md-list-item">
+                <div>{renderInlineText(item.text)}</div>
+                {item.subItems && item.subItems.length > 0 && (
+                  <ul className="md-unordered-list md-sub-list">
+                    {item.subItems.map((sub, sIdx) => (
+                      <li key={sIdx} className="md-list-item">
+                        {renderInlineText(sub)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
           </ol>
         );
       }
@@ -177,38 +207,69 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
       continue;
     }
 
+    // Check for numbered list item (1. 2. 3.)
+    const orderedMatch = line.match(/^(\s*)(\d+)\.\s+(.+)$/);
+    if (orderedMatch && orderedMatch[2] && orderedMatch[3]) {
+      flushParagraph();
+      const rawNum = parseInt(orderedMatch[2], 10);
+
+      if (listBuffer && listBuffer.type === 'ol') {
+        // Calculate appropriate sequential number
+        const prevNum = listBuffer.items[listBuffer.items.length - 1]?.num ?? listBuffer.items.length;
+        const assignedNum = rawNum > 1 ? rawNum : prevNum + 1;
+
+        listBuffer.items.push({
+          num: assignedNum,
+          text: orderedMatch[3].trim(),
+          subItems: [],
+        });
+      } else {
+        flushList();
+        listBuffer = {
+          type: 'ol',
+          items: [
+            {
+              num: rawNum,
+              text: orderedMatch[3].trim(),
+              subItems: [],
+            },
+          ],
+        };
+      }
+      continue;
+    }
+
     // Check for bullet list item (* or -)
     const bulletMatch = line.match(/^(\s*)([*+-])\s+(.+)$/);
     if (bulletMatch && bulletMatch[3]) {
       flushParagraph();
+
+      // If we are currently inside an ordered list, treat this as a sub-bullet under the parent numbered item!
+      if (listBuffer && listBuffer.type === 'ol' && listBuffer.items.length > 0) {
+        const parentItem = listBuffer.items[listBuffer.items.length - 1];
+        if (parentItem) {
+          parentItem.subItems = parentItem.subItems || [];
+          parentItem.subItems.push(bulletMatch[3].trim());
+          continue;
+        }
+      }
+
       if (!listBuffer || listBuffer.type !== 'ul') {
         flushList();
         listBuffer = { type: 'ul', items: [] };
       }
-      listBuffer.items.push(bulletMatch[3].trim());
-      continue;
-    }
-
-    // Check for numbered list item (1. 2.)
-    const orderedMatch = line.match(/^(\s*)(\d+)\.\s+(.+)$/);
-    if (orderedMatch && orderedMatch[3]) {
-      flushParagraph();
-      if (!listBuffer || listBuffer.type !== 'ol') {
-        flushList();
-        listBuffer = { type: 'ol', items: [] };
-      }
-      listBuffer.items.push(orderedMatch[3].trim());
+      listBuffer.items.push({ text: bulletMatch[3].trim() });
       continue;
     }
 
     // Blank line
     if (!line.trim()) {
       flushParagraph();
-      flushList();
+      // Only flush if we're not inside a list (allow loose lists to continue across single blank lines)
       continue;
     }
 
-    // Regular paragraph line
+    // Regular paragraph line - if not indented, this breaks out of an active list
     flushList();
     paragraphBuffer.push(line);
   }

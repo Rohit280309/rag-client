@@ -1121,6 +1121,11 @@ html, body {
   gap: 0.45rem;
 }
 
+.md-unordered-list.md-sub-list {
+  margin: 0.4rem 0 0.5rem 1.15rem;
+  gap: 0.4rem;
+}
+
 .md-list-item {
   line-height: 1.55;
   color: #e2e8f0;

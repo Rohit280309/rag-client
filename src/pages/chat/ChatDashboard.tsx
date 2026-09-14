@@ -9,6 +9,7 @@ import {
   attachDocumentToChatApi,
   detachDocumentFromChatApi,
   askChatQuestionApi,
+  askChatQuestionStreamApi,
   type ChatItem,
 } from '../../api/chat';
 import type { UploadedDocument } from '../../types/document';
@@ -130,44 +131,74 @@ export const ChatDashboard: React.FC = () => {
   };
 
   const handleSendMessage = async (query: string) => {
-    // Optimistic user message
+    // 1. Optimistically append user message
     setMessages((prev) => [...prev, { role: 'user', text: query }]);
     setIsSending(true);
 
+    // 2. Prepare an empty assistant message to stream tokens into
+    setMessages((prev) => [...prev, { role: 'assistant', text: '' }]);
+
     try {
-      const response = await askChatQuestionApi({
-        question: query,
-        chatId: currentChatId || undefined,
-        documentId: attachedDocuments[0]?.id,
-      });
-
-      const data = response.data;
-      if (data) {
-        if (!currentChatId && data.chatId) {
-          setCurrentChatId(data.chatId);
-        }
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            text: data.answer,
-            sources: data.sources,
-          },
-        ]);
-
-        // Refresh sidebar so title and active chat are updated
-        fetchChats();
-      }
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
+      await askChatQuestionStreamApi(
         {
-          role: 'assistant',
-          text: `Error: ${err?.message || 'Failed to get answer from server.'}`,
+          question: query,
+          chatId: currentChatId || undefined,
+          documentId: attachedDocuments[0]?.id,
         },
-      ]);
-    } finally {
+        {
+          onMeta: (meta) => {
+            if (!currentChatId && meta.chatId) {
+              setCurrentChatId(meta.chatId);
+              fetchChats();
+            }
+          },
+          onChunk: (chunkText) => {
+            setMessages((prev) => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx]?.role === 'assistant') {
+                updated[lastIdx] = {
+                  ...updated[lastIdx]!,
+                  text: updated[lastIdx]!.text + chunkText,
+                };
+              }
+              return updated;
+            });
+          },
+          onDone: () => {
+            setIsSending(false);
+            fetchChats();
+          },
+          onError: (error) => {
+            setMessages((prev) => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx]?.role === 'assistant') {
+                const existingText = updated[lastIdx]!.text;
+                updated[lastIdx] = {
+                  ...updated[lastIdx]!,
+                  text: existingText || `Error: ${error}`,
+                };
+              }
+              return updated;
+            });
+            setIsSending(false);
+          },
+        }
+      );
+    } catch (err: any) {
+      setMessages((prev) => {
+        const updated = [...prev];
+        const lastIdx = updated.length - 1;
+        if (lastIdx >= 0 && updated[lastIdx]?.role === 'assistant') {
+          const existingText = updated[lastIdx]!.text;
+          updated[lastIdx] = {
+            ...updated[lastIdx]!,
+            text: existingText || `Error: ${err?.message || 'Streaming failed.'}`,
+          };
+        }
+        return updated;
+      });
       setIsSending(false);
     }
   };
