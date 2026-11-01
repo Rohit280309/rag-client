@@ -1042,8 +1042,8 @@ html, body {
   background: rgba(124, 58, 237, 0.2);
   border: 1px solid rgba(124, 58, 237, 0.35);
   flex-direction: row-reverse;
-  align-items: center;
-  padding: 0.32rem 0.85rem;
+  align-items: flex-start;
+  padding: 0.35rem 0.85rem;
   gap: 0.65rem;
   max-width: 80%;
   width: fit-content;
@@ -1055,6 +1055,7 @@ html, body {
   height: 24px;
   min-width: 24px;
   min-height: 24px;
+  margin-top: 1px;
 }
 
 .chat-message.user .message-body {
@@ -1064,10 +1065,14 @@ html, body {
 
 .chat-message.user .user-message-text {
   font-size: 0.92rem;
-  line-height: 1.4;
+  line-height: 1.45;
   color: #ffffff;
   margin: 0;
   padding: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  tab-size: 2;
 }
 
 .chat-message.assistant {
@@ -1449,20 +1454,73 @@ html, body {
   z-index: 10;
 }
 
+/* Pasted File Banner (Claude-style large snippet notification) */
+.pasted-file-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.85rem;
+  margin-bottom: 0.5rem;
+  background: rgba(124, 58, 237, 0.18);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: var(--radius-md);
+  color: #d8b4fe;
+  font-size: 0.82rem;
+  backdrop-filter: blur(12px);
+  animation: slideUpFade 0.25s ease-out;
+}
+
+.pasted-file-banner-icon {
+  display: flex;
+  align-items: center;
+  color: #c084fc;
+  flex-shrink: 0;
+}
+
+.pasted-file-banner-text {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.pasted-banner-close {
+  background: transparent;
+  border: none;
+  color: rgba(216, 180, 254, 0.7);
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.pasted-banner-close:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
 /* Chat Input Form */
 .chat-input-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.75rem;
-  padding: 0.5rem 0.65rem 0.5rem 1.25rem;
+  padding: 0.45rem 0.65rem 0.45rem 1.15rem;
   background: var(--bg-surface-glass);
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-lg);
   backdrop-filter: blur(16px);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.chat-input-bar input {
+.chat-input-bar:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), 0 0 15px rgba(139, 92, 246, 0.2);
+}
+
+.chat-input-bar textarea {
   flex: 1;
   background: transparent;
   border: none;
@@ -1470,14 +1528,33 @@ html, body {
   font-size: 0.92rem;
   color: #ffffff;
   font-family: var(--font-sans);
+  resize: none;
+  line-height: 1.45;
+  min-height: 24px;
+  max-height: 180px;
+  padding: 0.35rem 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+  overflow-y: auto;
 }
 
-.chat-input-bar input::placeholder {
+.chat-input-bar textarea::-webkit-scrollbar {
+  width: 5px;
+}
+
+.chat-input-bar textarea::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+}
+
+.chat-input-bar textarea::placeholder {
   color: var(--text-muted);
 }
 
 .send-query-btn {
-  padding: 0.65rem 1.25rem;
+  height: 36px;
+  padding: 0 1.25rem;
   background: var(--accent-primary);
   border: none;
   border-radius: var(--radius-md);
@@ -1486,6 +1563,11 @@ html, body {
   font-size: 0.88rem;
   cursor: pointer;
   transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 1px;
 }
 
 .send-query-btn:hover:not(:disabled) {
@@ -1988,7 +2070,9 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.5rem;
+  height: 36px;
+  width: 36px;
+  padding: 0;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -1996,6 +2080,7 @@ html, body {
   cursor: pointer;
   transition: all 0.2s ease;
   flex-shrink: 0;
+  margin-bottom: 1px;
 }
 
 .attach-doc-btn:hover:not(:disabled) {

@@ -47,10 +47,124 @@ export const ChatMain: React.FC<ChatMainProps> = ({
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadFileName, setUploadFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pastedFileNotice, setPastedFileNotice] = useState<string | null>(null);
+
+  const detectSnippetLanguage = (content: string): { ext: string; label: string } => {
+    const trimmed = content.trim();
+
+    // Prisma Schema
+    if (
+      trimmed.includes('datasource ') ||
+      trimmed.includes('generator ') ||
+      /model\s+\w+\s*\{/.test(trimmed) ||
+      /enum\s+\w+\s*\{/.test(trimmed)
+    ) {
+      return { ext: '.prisma', label: 'prisma' };
+    }
+
+    // SQL
+    if (/\bSELECT\b/i.test(trimmed) && /\bFROM\b/i.test(trimmed)) {
+      return { ext: '.sql', label: 'sql' };
+    }
+
+    // TypeScript / TSX
+    if (
+      trimmed.includes('React.FC') ||
+      trimmed.includes('import React') ||
+      /<\w+[\s\S]*>[\s\S]*<\/\w+>/.test(trimmed) ||
+      /return\s*\(\s*<\w+/.test(trimmed)
+    ) {
+      return { ext: '.tsx', label: 'tsx' };
+    }
+
+    if (
+      trimmed.includes('interface ') ||
+      trimmed.includes('type ') ||
+      trimmed.includes(': string') ||
+      trimmed.includes(': number') ||
+      trimmed.includes(': boolean') ||
+      (trimmed.includes('import ') && trimmed.includes(' from '))
+    ) {
+      return { ext: '.ts', label: 'ts' };
+    }
+
+    // Python
+    if (
+      trimmed.includes('def ') ||
+      (trimmed.includes('class ') && trimmed.includes(':')) ||
+      (trimmed.includes('import ') &&
+        (trimmed.includes('numpy') || trimmed.includes('pandas') || trimmed.includes('torch'))) ||
+      /if\s+__name__\s*==\s*['"]__main__['"]/.test(trimmed)
+    ) {
+      return { ext: '.py', label: 'py' };
+    }
+
+    // Go
+    if (trimmed.includes('package main') || /func\s+\w+\(/.test(trimmed)) {
+      return { ext: '.go', label: 'go' };
+    }
+
+    // Rust
+    if (trimmed.includes('fn main()') || trimmed.includes('pub struct') || trimmed.includes('impl ')) {
+      return { ext: '.rs', label: 'rust' };
+    }
+
+    // Java / C#
+    if (trimmed.includes('public class ') || trimmed.includes('public static void main')) {
+      return { ext: '.java', label: 'java' };
+    }
+
+    // HTML
+    if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+      return { ext: '.html', label: 'html' };
+    }
+
+    // CSS
+    if (
+      /^[.#\w-]+\s*\{[\s\S]*\}/.test(trimmed) &&
+      (trimmed.includes('margin:') || trimmed.includes('color:') || trimmed.includes('display:'))
+    ) {
+      return { ext: '.css', label: 'css' };
+    }
+
+    // JSON
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      try {
+        JSON.parse(trimmed);
+        return { ext: '.json', label: 'json' };
+      } catch {
+        // not json
+      }
+    }
+
+    // JavaScript
+    if (
+      trimmed.includes('const ') ||
+      trimmed.includes('let ') ||
+      trimmed.includes('function ') ||
+      trimmed.includes('console.log')
+    ) {
+      return { ext: '.js', label: 'js' };
+    }
+
+    return { ext: '.txt', label: 'snippet' };
+  };
 
   const chatScrollAreaRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      const scrollHeight = textareaRef.current.scrollHeight;
+      textareaRef.current.style.height = `${Math.min(Math.max(scrollHeight, 24), 180)}px`;
+    }
+  }, [inputQuery]);
 
   const scrollToBottom = (smooth = false) => {
     if (chatScrollAreaRef.current) {
@@ -148,13 +262,78 @@ export const ChatMain: React.FC<ChatMainProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!inputQuery.trim() || isLoading) return;
 
     const query = inputQuery.trim();
     setInputQuery('');
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
     await onSendMessage(query);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Send message on Enter (without Shift)
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (inputQuery.trim() && !isLoading) {
+        handleSubmit();
+      }
+      return;
+    }
+
+    // Support Tab key for code / query indentation
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const val = target.value;
+      const updated = val.substring(0, start) + '  ' + val.substring(end);
+      setInputQuery(updated);
+      setTimeout(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      }, 0);
+    }
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedText = e.clipboardData.getData('text');
+    if (!pastedText) return;
+
+    const lineCount = pastedText.split('\n').length;
+    const charCount = pastedText.length;
+
+    // Claude-style auto-conversion: threshold >= 80 lines OR >= 2500 characters
+    if (lineCount >= 80 || charCount >= 2500) {
+      e.preventDefault();
+
+      if (isUploading) {
+        setUploadError('Please wait for the current document upload to finish.');
+        return;
+      }
+
+      const { ext, label } = detectSnippetLanguage(pastedText);
+      const fileName = `pasted_${label}_${Date.now().toString().slice(-4)}${ext}`;
+
+      const blob = new Blob([pastedText], { type: 'text/plain;charset=utf-8' });
+      const file = new File([blob], fileName, {
+        type: 'text/plain',
+        lastModified: Date.now(),
+      });
+
+      setPastedFileNotice(
+        `Large snippet (${lineCount.toLocaleString()} lines) converted to attached file "${fileName}".`
+      );
+
+      setTimeout(() => {
+        setPastedFileNotice(null);
+      }, 7000);
+
+      await handleFileUpload(file);
+    }
   };
 
   const handleSuggestionClick = (prompt: string) => {
@@ -345,6 +524,23 @@ export const ChatMain: React.FC<ChatMainProps> = ({
           </div>
         )}
 
+        {pastedFileNotice && (
+          <div className="pasted-file-banner">
+            <div className="pasted-file-banner-icon">
+              <FileTextIcon size={14} />
+            </div>
+            <span className="pasted-file-banner-text">{pastedFileNotice}</span>
+            <button
+              type="button"
+              onClick={() => setPastedFileNotice(null)}
+              className="pasted-banner-close"
+              title="Dismiss"
+            >
+              <XIcon size={12} />
+            </button>
+          </div>
+        )}
+
         <form className="chat-input-bar" onSubmit={handleSubmit}>
           {/* Attach Document Button */}
           <button
@@ -357,11 +553,14 @@ export const ChatMain: React.FC<ChatMainProps> = ({
             <PaperclipIcon size={18} />
           </button>
 
-          <input
-            type="text"
+          <textarea
+            ref={textareaRef}
+            rows={1}
             placeholder={activeDocPlaceholder}
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             disabled={isLoading}
           />
 

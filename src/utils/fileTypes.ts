@@ -45,6 +45,7 @@ export const CODE_EXTENSIONS = [
   '.css',
   '.vue',
   '.prisma',
+  '.sql',
 ] as const;
 
 export const ALL_SUPPORTED_EXTENSIONS = [
