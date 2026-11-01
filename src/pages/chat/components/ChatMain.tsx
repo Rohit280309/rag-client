@@ -277,7 +277,7 @@ export const ChatMain: React.FC<ChatMainProps> = ({
             {messages.map((msg, i) => (
               <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                 <div className="message-avatar">
-                  {msg.role === 'assistant' ? <BrainIcon size={18} /> : <UserIcon size={18} />}
+                  {msg.role === 'assistant' ? <BrainIcon size={18} /> : <UserIcon size={15} />}
                 </div>
                 <div className="message-body">
                   {msg.role === 'assistant' ? (
