@@ -1,6 +1,7 @@
 import React from 'react';
 import type { UploadedDocument } from './DocumentUploadCard';
-import { FileTextIcon, XIcon } from '../../../components/Icons';
+import { FileTextIcon, CodeIcon, XIcon } from '../../../components/Icons';
+import { isCodeFile } from '../../../utils/fileTypes';
 
 interface ActiveDocumentBannerProps {
   document: UploadedDocument;
@@ -23,7 +24,11 @@ export const ActiveDocumentBanner: React.FC<ActiveDocumentBannerProps> = ({
     <div className="active-doc-banner">
       <div className="active-doc-left">
         <div className="active-doc-icon">
-          <FileTextIcon size={18} />
+          {isCodeFile(document.name) ? (
+            <CodeIcon size={18} />
+          ) : (
+            <FileTextIcon size={18} />
+          )}
         </div>
         <div className="active-doc-info">
           <span className="active-doc-title" title={document.name}>

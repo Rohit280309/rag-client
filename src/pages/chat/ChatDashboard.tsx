@@ -8,7 +8,6 @@ import {
   deleteChatApi,
   attachDocumentToChatApi,
   detachDocumentFromChatApi,
-  askChatQuestionApi,
   askChatQuestionStreamApi,
   type ChatItem,
 } from '../../api/chat';
@@ -222,7 +221,6 @@ export const ChatDashboard: React.FC = () => {
 
         {/* Main Chat Area */}
         <ChatMain
-          currentChatId={currentChatId}
           messages={messages}
           attachedDocuments={attachedDocuments}
           onSendMessage={handleSendMessage}

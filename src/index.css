@@ -1025,15 +1025,16 @@ html, body {
   flex-direction: column;
   gap: 1.25rem;
   width: 100%;
-  padding-bottom: 1rem;
+  padding-bottom: 3.5rem;
 }
 
 .chat-message {
   display: flex;
-  gap: 1rem;
-  padding: 1rem;
+  gap: 1.15rem;
+  padding: 1.25rem 1.75rem 1.25rem 1.35rem;
   border-radius: var(--radius-md);
   max-width: 85%;
+  box-sizing: border-box;
 }
 
 .chat-message.user {
@@ -1047,6 +1048,8 @@ html, body {
   align-self: flex-start;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
+  max-width: 100%;
+  width: 100%;
 }
 
 .message-avatar {
@@ -1062,10 +1065,11 @@ html, body {
 }
 
 .message-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
+  gap: 0.65rem;
 }
 
 .user-message-text {
@@ -1084,12 +1088,18 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .md-paragraph {
   margin: 0;
   color: #f1f5f9;
   line-height: 1.6;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .md-bold {
@@ -1104,12 +1114,14 @@ html, body {
 
 .md-inline-code {
   font-family: var(--font-mono);
-  font-size: 0.84rem;
-  padding: 0.15rem 0.4rem;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.82rem;
+  padding: 0.12rem 0.35rem;
+  background: rgba(124, 58, 237, 0.15);
+  border: 1px solid rgba(124, 58, 237, 0.28);
   border-radius: 4px;
-  color: #c084fc;
+  color: #d8b4fe;
+  vertical-align: baseline;
+  word-break: break-word;
 }
 
 .md-unordered-list,
@@ -1149,11 +1161,14 @@ html, body {
 
 /* Code Block with Header & Copy */
 .md-code-block-wrapper {
-  margin: 0.5rem 0;
+  margin: 0.65rem 0;
   background: #080911;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-sm);
   overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .md-code-header {
@@ -1194,12 +1209,15 @@ html, body {
 
 .md-code-pre {
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1.5;
   color: #e2e8f0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Assistant Message Footer Actions */

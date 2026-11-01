@@ -2,11 +2,13 @@ import React, { useState, useRef } from 'react';
 import {
   UploadCloudIcon,
   FileTextIcon,
+  CodeIcon,
   CheckCircleIcon,
   LoaderIcon,
   XIcon,
 } from '../../../components/Icons';
 import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
+import { isSupportedFile, isCodeFile, ACCEPTED_FILE_TYPES } from '../../../utils/fileTypes';
 import type { UploadedDocument } from '../../../types/document';
 
 export type { UploadedDocument };
@@ -45,10 +47,10 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
 
   const processFile = async (file: File) => {
     setError(null);
-    // Allowed extensions: pdf, txt, docx, md, csv, json
-    const allowed = /\.(pdf|txt|docx|md|csv|json)$/i;
-    if (!allowed.test(file.name)) {
-      setError('Please upload a supported format: PDF, TXT, DOCX, MD, or CSV.');
+    if (!isSupportedFile(file.name)) {
+      setError(
+        'Please upload a supported format: PDF, TXT, DOCX, MD, CSV, or code files (.ts, .py, .js, .go, .java, .rs, etc.).'
+      );
       return;
     }
 
@@ -175,7 +177,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.txt,.docx,.md,.csv,.json"
+            accept={ACCEPTED_FILE_TYPES}
             style={{ display: 'none' }}
             onChange={handleFileInput}
           />
@@ -184,21 +186,26 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
           </div>
           <div className="dropzone-text">
             <h3>Click to upload or drag and drop</h3>
-            <p>PDF, TXT, DOCX, MD, or CSV (up to 50MB)</p>
+            <p>Documents (PDF, TXT, DOCX, MD, CSV) or Code (.ts, .py, .prisma, .go, .rs, etc.) up to 50MB</p>
           </div>
           <div className="supported-badges">
             <span className="file-pill">PDF</span>
             <span className="file-pill">DOCX</span>
             <span className="file-pill">TXT</span>
             <span className="file-pill">MARKDOWN</span>
-            <span className="file-pill">CSV</span>
+            <span className="file-pill">CSV / JSON</span>
+            <span className="file-pill code-pill">CODE & PRISMA</span>
           </div>
         </div>
       ) : (
         <div className="file-status-card">
           <div className="file-info-header">
             <div className="file-type-icon">
-              <FileTextIcon size={24} />
+              {isCodeFile(selectedFile.name) ? (
+                <CodeIcon size={24} />
+              ) : (
+                <FileTextIcon size={24} />
+              )}
             </div>
             <div className="file-meta">
               <h4>{selectedFile.name}</h4>

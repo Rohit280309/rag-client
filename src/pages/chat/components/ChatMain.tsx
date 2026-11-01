@@ -8,10 +8,12 @@ import {
   LoaderIcon,
   PaperclipIcon,
   FileTextIcon,
+  CodeIcon,
   XIcon,
 } from '../../../components/Icons';
 import { MarkdownView } from '../../../components/MarkdownView';
 import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
+import { isSupportedFile, isCodeFile, ACCEPTED_FILE_TYPES } from '../../../utils/fileTypes';
 import type { UploadedDocument } from '../../../types/document';
 import type { ChatSource } from '../../../api/chat';
 
@@ -23,7 +25,6 @@ export interface ChatMessage {
 }
 
 interface ChatMainProps {
-  currentChatId: string | null;
   messages: ChatMessage[];
   attachedDocuments: UploadedDocument[];
   onSendMessage: (query: string) => Promise<void>;
@@ -33,7 +34,6 @@ interface ChatMainProps {
 }
 
 export const ChatMain: React.FC<ChatMainProps> = ({
-  currentChatId,
   messages,
   attachedDocuments,
   onSendMessage,
@@ -48,11 +48,29 @@ export const ChatMain: React.FC<ChatMainProps> = ({
   const [uploadFileName, setUploadFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  const chatScrollAreaRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const scrollToBottom = (smooth = false) => {
+    if (chatScrollAreaRef.current) {
+      chatScrollAreaRef.current.scrollTo({
+        top: chatScrollAreaRef.current.scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto',
+      });
+    }
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // While streaming tokens, scroll instantly to avoid browser smooth-scroll cancellation
+    scrollToBottom(false);
+
+    // After a short delay (for code blocks and layout to settle), ensure we are pinned to bottom
+    const timer = setTimeout(() => {
+      scrollToBottom(!isLoading);
+    }, 60);
+
+    return () => clearTimeout(timer);
   }, [messages, isLoading, isUploading]);
 
   const formatFileSize = (bytes: number): string => {
@@ -65,9 +83,10 @@ export const ChatMain: React.FC<ChatMainProps> = ({
 
   const handleFileUpload = async (file: File) => {
     setUploadError(null);
-    const allowed = /\.(pdf|txt|docx|md|csv|json)$/i;
-    if (!allowed.test(file.name)) {
-      setUploadError('Supported formats: PDF, TXT, DOCX, MD, CSV, JSON.');
+    if (!isSupportedFile(file.name)) {
+      setUploadError(
+        'Supported formats: PDF, TXT, DOCX, MD, CSV, or Code files (.ts, .py, .go, .rs, .js, etc.).'
+      );
       return;
     }
 
@@ -146,8 +165,8 @@ export const ChatMain: React.FC<ChatMainProps> = ({
     attachedDocuments.length === 1
       ? `Ask anything about "${attachedDocuments[0]?.name}"...`
       : attachedDocuments.length > 1
-      ? `Ask questions across ${attachedDocuments.length} attached documents...`
-      : 'Ask a question, or attach a document...';
+        ? `Ask questions across ${attachedDocuments.length} attached documents...`
+        : 'Ask a question, or attach a document...';
 
   return (
     <main className="chat-main chat-active-state">
@@ -155,13 +174,13 @@ export const ChatMain: React.FC<ChatMainProps> = ({
       <input
         type="file"
         ref={fileInputRef}
-        accept=".pdf,.txt,.docx,.md,.csv,.json"
+        accept={ACCEPTED_FILE_TYPES}
         style={{ display: 'none' }}
         onChange={handleFileInputChange}
       />
 
       {/* Scrollable middle container */}
-      <div className="chat-scroll-area">
+      <div className="chat-scroll-area" ref={chatScrollAreaRef}>
         {uploadError && (
           <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
             <span>{uploadError}</span>
@@ -289,7 +308,11 @@ export const ChatMain: React.FC<ChatMainProps> = ({
             {attachedDocuments.map((doc) => (
               <div key={doc.id} className="input-doc-pill">
                 <div className="input-doc-icon">
-                  <FileTextIcon size={14} />
+                  {isCodeFile(doc.name) ? (
+                    <CodeIcon size={14} />
+                  ) : (
+                    <FileTextIcon size={14} />
+                  )}
                 </div>
                 <span className="input-doc-name" title={doc.name}>
                   {doc.name}
