@@ -10,6 +10,8 @@ import {
   FileTextIcon,
   CodeIcon,
   XIcon,
+  EyeIcon,
+  EyeOffIcon,
 } from '../../../components/Icons';
 import { MarkdownView } from '../../../components/MarkdownView';
 import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
@@ -48,6 +50,7 @@ export const ChatMain: React.FC<ChatMainProps> = ({
   const [uploadFileName, setUploadFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pastedFileNotice, setPastedFileNotice] = useState<string | null>(null);
+  const [isContextHidden, setIsContextHidden] = useState(false);
 
   const detectSnippetLanguage = (content: string): { ext: string; label: string } => {
     const trimmed = content.trim();
@@ -210,6 +213,7 @@ export const ChatMain: React.FC<ChatMainProps> = ({
     }
 
     setIsUploading(true);
+    setIsContextHidden(false);
     setUploadFileName(file.name);
     setUploadProgress(10);
 
@@ -483,42 +487,80 @@ export const ChatMain: React.FC<ChatMainProps> = ({
       <div className="chat-input-sticky-wrapper">
         {/* Attached Document Badges displayed right inside/above the input box */}
         {(attachedDocuments.length > 0 || isUploading) && (
-          <div className="input-attached-docs">
-            {attachedDocuments.map((doc) => (
-              <div key={doc.id} className="input-doc-pill">
-                <div className="input-doc-icon">
-                  {isCodeFile(doc.name) ? (
-                    <CodeIcon size={14} />
-                  ) : (
-                    <FileTextIcon size={14} />
-                  )}
+          <div className="attached-docs-wrapper">
+            {isContextHidden ? (
+              <div className="attached-docs-collapsed">
+                <div className="attached-docs-summary">
+                  <PaperclipIcon size={12} />
+                  <span>
+                    {attachedDocuments.length + (isUploading ? 1 : 0)}{' '}
+                    {attachedDocuments.length + (isUploading ? 1 : 0) === 1
+                      ? 'file'
+                      : 'files'}{' '}
+                    attached
+                  </span>
                 </div>
-                <span className="input-doc-name" title={doc.name}>
-                  {doc.name}
-                </span>
-                {doc.size ? (
-                  <span className="input-doc-size">({formatFileSize(doc.size)})</span>
-                ) : null}
                 <button
                   type="button"
-                  className="input-doc-remove-btn"
-                  onClick={() => onRemoveDocument(doc.id)}
-                  title="Detach document from this chat"
+                  className="toggle-attached-docs-btn"
+                  onClick={() => setIsContextHidden(false)}
+                  title="Show attached files"
                 >
-                  <XIcon size={12} />
+                  <EyeIcon size={12} />
+                  <span>Show</span>
                 </button>
               </div>
-            ))}
+            ) : (
+              <div className="attached-docs-expanded">
+                <div className="input-attached-docs">
+                  {attachedDocuments.map((doc) => (
+                    <div key={doc.id} className="input-doc-pill">
+                      <div className="input-doc-icon">
+                        {isCodeFile(doc.name) ? (
+                          <CodeIcon size={13} />
+                        ) : (
+                          <FileTextIcon size={13} />
+                        )}
+                      </div>
+                      <span className="input-doc-name" title={doc.name}>
+                        {doc.name}
+                      </span>
+                      {doc.size ? (
+                        <span className="input-doc-size">({formatFileSize(doc.size)})</span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="input-doc-remove-btn"
+                        onClick={() => onRemoveDocument(doc.id)}
+                        title="Detach document from this chat"
+                      >
+                        <XIcon size={11} />
+                      </button>
+                    </div>
+                  ))}
 
-            {isUploading && (
-              <div className="input-doc-pill uploading">
-                <div className="input-doc-icon">
-                  <LoaderIcon size={13} />
+                  {isUploading && (
+                    <div className="input-doc-pill uploading">
+                      <div className="input-doc-icon">
+                        <LoaderIcon size={12} />
+                      </div>
+                      <span className="input-doc-name" title={uploadFileName}>
+                        Uploading {uploadFileName}
+                      </span>
+                      <span className="input-doc-size">({uploadProgress || 0}%)</span>
+                    </div>
+                  )}
                 </div>
-                <span className="input-doc-name" title={uploadFileName}>
-                  Uploading {uploadFileName}
-                </span>
-                <span className="input-doc-size">({uploadProgress || 0}%)</span>
+
+                <button
+                  type="button"
+                  className="toggle-attached-docs-btn"
+                  onClick={() => setIsContextHidden(true)}
+                  title="Hide attached files"
+                >
+                  <EyeOffIcon size={12} />
+                  <span>Hide</span>
+                </button>
               </div>
             )}
           </div>
