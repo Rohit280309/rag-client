@@ -151,6 +151,19 @@ export const ChatDashboard: React.FC = () => {
               fetchChats();
             }
           },
+          onSources: (sources) => {
+            setMessages((prev) => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx]?.role === 'assistant') {
+                updated[lastIdx] = {
+                  ...updated[lastIdx]!,
+                  sources,
+                };
+              }
+              return updated;
+            });
+          },
           onChunk: (chunkText) => {
             setMessages((prev) => {
               const updated = [...prev];

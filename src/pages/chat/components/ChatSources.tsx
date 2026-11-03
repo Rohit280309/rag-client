@@ -41,16 +41,18 @@ export const ChatSources: React.FC<ChatSourcesProps> = ({ sources, activeDocumen
         <div className="chat-sources-list">
           {sources.map((source, index) => {
             const isCurrentDoc = activeDocument?.id === source.documentId;
-            const docLabel = isCurrentDoc
-              ? activeDocument.name
-              : `Doc ${source.documentId.slice(0, 8)}...`;
+            const docLabel =
+              source.fileName ||
+              (isCurrentDoc
+                ? activeDocument.name
+                : `Doc ${source.documentId.slice(0, 8)}...`);
             const scorePercent = (source.similarity * 100).toFixed(1);
 
             return (
               <div
                 key={`${source.documentId}-${source.chunkIndex}-${index}`}
                 className="source-card"
-                title={`Full Document ID: ${source.documentId}\nChunk Index: ${source.chunkIndex}\nSimilarity: ${(source.similarity * 100).toFixed(2)}%`}
+                title={`File: ${source.fileName || source.documentId}\nChunk Index: ${source.chunkIndex + 1}\nSimilarity: ${(source.similarity * 100).toFixed(2)}%`}
               >
                 <div className="source-card-main">
                   <div className="source-icon-wrap">

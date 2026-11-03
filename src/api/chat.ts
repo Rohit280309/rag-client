@@ -43,6 +43,7 @@ export interface ChatAnswerPayload {
 
 export interface ChatSource {
   documentId: string;
+  fileName?: string;
   chunkIndex: number;
   similarity: number;
 }
@@ -96,6 +97,7 @@ export async function askChatQuestionApi(
 
 export interface StreamCallbacks {
   onMeta?: (meta: { chatId: string; userMessage?: MessageItem }) => void;
+  onSources?: (sources: ChatSource[]) => void;
   onChunk: (chunkText: string) => void;
   onDone?: () => void;
   onError?: (error: string) => void;
@@ -156,6 +158,8 @@ export async function askChatQuestionStreamApi(
               callbacks.onChunk(parsed.text);
             } else if (parsed.type === 'meta') {
               callbacks.onMeta?.(parsed);
+            } else if (parsed.type === 'sources' && parsed.sources) {
+              callbacks.onSources?.(parsed.sources);
             } else if (parsed.type === 'done') {
               callbacks.onDone?.();
             } else if (parsed.type === 'error') {
@@ -176,6 +180,8 @@ export async function askChatQuestionStreamApi(
           callbacks.onChunk(parsed.text);
         } else if (parsed.type === 'meta') {
           callbacks.onMeta?.(parsed);
+        } else if (parsed.type === 'sources' && parsed.sources) {
+          callbacks.onSources?.(parsed.sources);
         }
       } catch {
         // ignore
