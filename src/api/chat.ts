@@ -39,6 +39,7 @@ export interface ChatAnswerPayload {
   question: string;
   chatId?: string;
   documentId?: string;
+  timeZone?: string;
 }
 
 export interface ChatSource {
@@ -92,7 +93,10 @@ export async function detachDocumentFromChatApi(
 export async function askChatQuestionApi(
   payload: ChatAnswerPayload
 ): Promise<ApiResponse<ChatAnswerData>> {
-  return api.post<ApiResponse<ChatAnswerData>>('/chat/answer', payload);
+  const timeZone = payload.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return api.post<ApiResponse<ChatAnswerData>>('/chat/answer', { ...payload, timeZone }, {
+    headers: { 'x-user-timezone': timeZone },
+  });
 }
 
 export interface StreamCallbacks {
@@ -109,13 +113,15 @@ export async function askChatQuestionStreamApi(
   callbacks: StreamCallbacks
 ): Promise<void> {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  const timeZone = payload.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const response = await fetch(`${API_BASE}/chat/answer-stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'x-user-timezone': timeZone,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, timeZone }),
     signal: callbacks.signal,
   });
 
