@@ -39,6 +39,7 @@ export interface ChatAnswerPayload {
   question: string;
   chatId?: string;
   documentId?: string;
+  documentIds?: string[];
   timeZone?: string;
 }
 

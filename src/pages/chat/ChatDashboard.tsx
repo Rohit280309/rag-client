@@ -11,14 +11,17 @@ import {
   askChatQuestionStreamApi,
   type ChatItem,
 } from '../../api/chat';
-import type { UploadedDocument } from '../../types/document';
+import { getDocumentsApi, deleteDocumentApi } from '../../api/document';
+import type { UploadedDocument, DocumentItem } from '../../types/document';
 
 export const ChatDashboard: React.FC = () => {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [attachedDocuments, setAttachedDocuments] = useState<UploadedDocument[]>([]);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
   const fetchChats = useCallback(async (selectFirst = false) => {
@@ -41,8 +44,23 @@ export const ChatDashboard: React.FC = () => {
     }
   }, [currentChatId]);
 
+  const fetchDocuments = useCallback(async () => {
+    try {
+      setIsLoadingDocuments(true);
+      const res = await getDocumentsApi();
+      if (res.success && res.data) {
+        setDocuments(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to load documents:', err);
+    } finally {
+      setIsLoadingDocuments(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchChats(true);
+    fetchDocuments();
   }, []);
 
   const loadChatDetails = async (chatId: string) => {
@@ -68,6 +86,7 @@ export const ChatDashboard: React.FC = () => {
           size: d.document?.fileSize || 0,
           type: d.document?.mimeType || 'document',
           uploadedAt: d.createdAt ? new Date(d.createdAt) : new Date(),
+          status: 'READY',
         }));
         setAttachedDocuments(mappedDocs);
       }
@@ -114,6 +133,21 @@ export const ChatDashboard: React.FC = () => {
       if (prev.some((d) => d.id === doc.id)) return prev;
       return [...prev, doc];
     });
+
+    fetchDocuments();
+  };
+
+  const handleAttachExistingDocument = (doc: DocumentItem) => {
+    const uploadedDoc: UploadedDocument = {
+      id: doc.id,
+      name: doc.fileName,
+      size: doc.fileSize,
+      type: doc.mimeType,
+      uploadedAt: new Date(doc.createdAt),
+      status: doc.status,
+      chunkCount: doc.chunkCount,
+    };
+    handleAttachDocument(uploadedDoc);
   };
 
   const handleRemoveDocument = async (docId: string) => {
@@ -127,6 +161,17 @@ export const ChatDashboard: React.FC = () => {
     }
 
     setAttachedDocuments((prev) => prev.filter((d) => d.id !== docId));
+  };
+
+  const handleDeleteDocument = async (docId: string) => {
+    try {
+      await deleteDocumentApi(docId);
+      setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      setAttachedDocuments((prev) => prev.filter((d) => d.id !== docId));
+      fetchChats();
+    } catch (err) {
+      console.error('Failed to delete document:', err);
+    }
   };
 
   const handleSendMessage = async (query: string) => {
@@ -143,6 +188,7 @@ export const ChatDashboard: React.FC = () => {
           question: query,
           chatId: currentChatId || undefined,
           documentId: attachedDocuments[0]?.id,
+          documentIds: attachedDocuments.map((d) => d.id),
         },
         {
           onMeta: (meta) => {
@@ -230,6 +276,11 @@ export const ChatDashboard: React.FC = () => {
           onNewChat={handleNewChat}
           onDeleteChat={handleDeleteChat}
           isLoading={isLoadingChats}
+          documents={documents}
+          isLoadingDocuments={isLoadingDocuments}
+          onDeleteDocument={handleDeleteDocument}
+          onAttachExistingDocument={handleAttachExistingDocument}
+          attachedDocumentIds={attachedDocuments.map((d) => d.id)}
         />
 
         {/* Main Chat Area */}
