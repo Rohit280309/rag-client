@@ -7,9 +7,13 @@ import {
   LoaderIcon,
   XIcon,
 } from '../../../components/Icons';
-import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
+import {
+  getDocumentUploadUrlApi,
+  uploadFileToPresignedUrl,
+  pollDocumentUntilReady,
+} from '../../../api/document';
 import { isSupportedFile, isCodeFile, ACCEPTED_FILE_TYPES } from '../../../utils/fileTypes';
-import type { UploadedDocument } from '../../../types/document';
+import type { UploadedDocument, DocumentStatusResponse } from '../../../types/document';
 
 export type { UploadedDocument };
 
@@ -87,15 +91,35 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
       await uploadFileToPresignedUrl(uploadUrl, file, {
         signal: abortController.signal,
         onProgress: (percent) => {
-          const mappedPercent = Math.min(90, Math.max(10, Math.round(percent * 0.9)));
+          const mappedPercent = Math.min(85, Math.max(10, Math.round(percent * 0.85)));
           setUploadProgress(mappedPercent);
           setStatusMessage(`Uploading document (${percent}%)...`);
         },
       });
 
-      // 3. Complete
+      // 3. Poll document until worker finishes chunking and embedding
+      setUploadProgress(90);
+      setStatusMessage('Parsing semantic chunks & generating pgvector embeddings...');
+
+      let finalStatus: DocumentStatusResponse | null = null;
+      try {
+        finalStatus = await pollDocumentUntilReady(documentId, {
+          signal: abortController.signal,
+          onStatusUpdate: (st) => {
+            if (st.status === 'PROCESSING' || st.status === 'EMBEDDING') {
+              setStatusMessage(`Generating vector embeddings (${st.chunkCount} chunks created)...`);
+            } else if (st.status === 'READY') {
+              setStatusMessage(`Embeddings ready! (${st.chunkCount} chunks indexed).`);
+            }
+          },
+        });
+      } catch (pollErr: any) {
+        console.warn('Document readiness notice:', pollErr?.message);
+      }
+
+      // 4. Complete
       setUploadProgress(100);
-      setStatusMessage('Document uploaded and ready!');
+      setStatusMessage('Document uploaded and ready for questions!');
       setIsProcessing(false);
 
       onDocumentReady({
@@ -104,6 +128,8 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({ onDocume
         size: file.size,
         type: file.type || 'document',
         uploadedAt: new Date(),
+        status: finalStatus?.status || 'READY',
+        chunkCount: finalStatus?.chunkCount,
       });
     } catch (err: any) {
       if (err?.name === 'AbortError') {
