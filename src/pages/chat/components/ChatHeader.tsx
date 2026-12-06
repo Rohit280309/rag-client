@@ -1,13 +1,32 @@
 import React from 'react';
 import { useAuth } from '../../../context/useAuth';
-import { BrainIcon, LogOutIcon, UserIcon } from '../../../components/Icons';
+import { BrainIcon, LogOutIcon, UserIcon, MenuIcon, XIcon } from '../../../components/Icons';
 
-export const ChatHeader: React.FC = () => {
+interface ChatHeaderProps {
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
+}
+
+export const ChatHeader: React.FC<ChatHeaderProps> = ({
+  isSidebarOpen = false,
+  onToggleSidebar,
+}) => {
   const { user, logout } = useAuth();
 
   return (
     <header className="dashboard-header">
       <div className="brand-group">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={onToggleSidebar}
+            aria-label={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={isSidebarOpen}
+          >
+            {isSidebarOpen ? <XIcon size={20} /> : <MenuIcon size={20} />}
+          </button>
+        )}
         <div className="brand-icon">
           <BrainIcon size={22} className="text-accent" />
         </div>
@@ -25,9 +44,9 @@ export const ChatHeader: React.FC = () => {
             <span className="user-email">{user?.email}</span>
           </div>
         </div>
-        <button type="button" className="logout-button" onClick={logout} title="Sign Out">
+        <button type="button" className="logout-button" onClick={logout} title="Sign Out" aria-label="Sign Out">
           <LogOutIcon size={16} />
-          <span>Sign Out</span>
+          <span className="logout-label">Sign Out</span>
         </button>
       </div>
     </header>

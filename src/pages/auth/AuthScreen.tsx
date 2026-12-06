@@ -1,6 +1,7 @@
 import React from 'react';
 import { AuthShowcase } from './components/AuthShowcase';
 import { AuthForm } from './components/AuthForm';
+import { BrainIcon } from '../../components/Icons';
 
 export const AuthScreen: React.FC = () => {
   return (
@@ -11,6 +12,17 @@ export const AuthScreen: React.FC = () => {
       <div className="ambient-grid" />
 
       <div className="auth-container">
+        {/* Mobile/Tablet Compact Brand Header (shown when AuthShowcase is hidden) */}
+        <div className="auth-mobile-brand">
+          <div className="brand-logo-glow">
+            <BrainIcon size={24} className="text-accent" />
+          </div>
+          <div className="brand-text">
+            <span className="brand-title">CogniRAG</span>
+            <span className="brand-badge">AI Assistant</span>
+          </div>
+        </div>
+
         {/* Left Side: Product / AI Showcase */}
         <AuthShowcase />
 

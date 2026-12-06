@@ -8,6 +8,8 @@ import {
   DatabaseIcon,
   CheckCircleIcon,
   LoaderIcon,
+  BrainIcon,
+  XIcon,
 } from '../../../components/Icons';
 import type { ChatItem } from '../../../api/chat';
 import type { DocumentItem } from '../../../types/document';
@@ -25,6 +27,8 @@ interface ChatSidebarProps {
   onDeleteDocument?: (docId: string) => Promise<void>;
   onAttachExistingDocument?: (doc: DocumentItem) => void;
   attachedDocumentIds?: string[];
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
@@ -39,6 +43,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onDeleteDocument,
   onAttachExistingDocument,
   attachedDocumentIds = [],
+  isOpen = false,
+  onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'chats' | 'documents'>('chats');
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
@@ -65,8 +71,34 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   };
 
   return (
-    <aside className="workspace-sidebar">
-      {/* Sidebar View Switcher Tabs */}
+    <>
+      {isOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`workspace-sidebar ${isOpen ? 'open' : ''}`}>
+        {/* Mobile Drawer Header */}
+        <div className="mobile-sidebar-header">
+          <div className="mobile-sidebar-brand">
+            <BrainIcon size={18} className="text-accent" />
+            <span>Workspace</span>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              className="mobile-sidebar-close-btn"
+              onClick={onClose}
+              aria-label="Close sidebar"
+            >
+              <XIcon size={18} />
+            </button>
+          )}
+        </div>
+
+        {/* Sidebar View Switcher Tabs */}
       <div className="sidebar-tabs-container">
         <button
           type="button"
@@ -290,6 +322,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         </div>
       )}
     </aside>
+    </>
   );
 };
 

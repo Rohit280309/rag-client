@@ -23,6 +23,7 @@ export const ChatDashboard: React.FC = () => {
   const [isLoadingChats, setIsLoadingChats] = useState(false);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const fetchChats = useCallback(async (selectFirst = false) => {
     try {
@@ -63,6 +64,17 @@ export const ChatDashboard: React.FC = () => {
     fetchDocuments();
   }, []);
 
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSidebarOpen]);
+
   const loadChatDetails = async (chatId: string) => {
     try {
       setCurrentChatId(chatId);
@@ -96,6 +108,7 @@ export const ChatDashboard: React.FC = () => {
   };
 
   const handleSelectChat = (chatId: string) => {
+    setIsSidebarOpen(false);
     if (chatId === currentChatId) return;
     loadChatDetails(chatId);
   };
@@ -104,6 +117,7 @@ export const ChatDashboard: React.FC = () => {
     setCurrentChatId(null);
     setMessages([]);
     setAttachedDocuments([]);
+    setIsSidebarOpen(false);
   };
 
   const handleDeleteChat = async (chatId: string) => {
@@ -148,6 +162,7 @@ export const ChatDashboard: React.FC = () => {
       chunkCount: doc.chunkCount,
     };
     handleAttachDocument(uploadedDoc);
+    setIsSidebarOpen(false);
   };
 
   const handleRemoveDocument = async (docId: string) => {
@@ -264,7 +279,10 @@ export const ChatDashboard: React.FC = () => {
   return (
     <div className="dashboard-layout">
       {/* Top Navbar */}
-      <ChatHeader />
+      <ChatHeader
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+      />
 
       {/* Main Workspace */}
       <div className="workspace-container">
@@ -281,6 +299,8 @@ export const ChatDashboard: React.FC = () => {
           onDeleteDocument={handleDeleteDocument}
           onAttachExistingDocument={handleAttachExistingDocument}
           attachedDocumentIds={attachedDocuments.map((d) => d.id)}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
         />
 
         {/* Main Chat Area */}
