@@ -6,12 +6,20 @@ interface MarkdownViewProps {
 }
 
 /**
+ * Strips inline [Source N] citation markers from markdown prose
+ */
+function stripSourceMarkers(text: string): string {
+  return text.replace(/\s*\[Source\s+\d+(?:\s*,\s*(?:Source\s+)?\d+)*\]/gi, '').trim();
+}
+
+/**
  * Parses inline markdown: **bold**, *italic*, `code`
  */
 function renderInlineText(text: string): React.ReactNode[] {
+  const cleaned = stripSourceMarkers(text);
   // Regex pattern for bold, italic, and inline code
   const regex = /(\*\*[^*]+?\*\*|\*[^*]+?\*|`[^`]+`)/g;
-  const parts = text.split(regex);
+  const parts = cleaned.split(regex);
 
   return parts.map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) {

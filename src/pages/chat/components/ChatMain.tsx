@@ -14,7 +14,6 @@ import {
   EyeOffIcon,
 } from '../../../components/Icons';
 import { MarkdownView } from '../../../components/MarkdownView';
-import { ChatSources } from './ChatSources';
 import { getDocumentUploadUrlApi, uploadFileToPresignedUrl } from '../../../api/document';
 import { isSupportedFile, isCodeFile, ACCEPTED_FILE_TYPES } from '../../../utils/fileTypes';
 import type { UploadedDocument } from '../../../types/document';
@@ -466,15 +465,7 @@ export const ChatMain: React.FC<ChatMainProps> = ({
                 <div className="message-body">
                   {msg.role === 'assistant' ? (
                     msg.text ? (
-                      <>
-                        <MarkdownView content={msg.text} />
-                        {msg.sources && msg.sources.length > 0 && (
-                          <ChatSources
-                            sources={msg.sources}
-                            activeDocument={attachedDocuments[0] || null}
-                          />
-                        )}
-                      </>
+                      <MarkdownView content={msg.text} />
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', opacity: 0.75, padding: '0.25rem 0' }}>
                         <LoaderIcon size={16} />
