@@ -235,8 +235,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               documents.map((doc) => {
                 const isAttached = attachedDocumentIds.includes(doc.id);
                 const isDeleting = deletingDocId === doc.id;
-                const isReady = doc.status === 'READY';
-                const isFailed = doc.status === 'FAILED';
+                const isReady = doc.status === 'READY' || doc.embeddingStatus === 'COMPLETED';
+                const isFailed = doc.status === 'FAILED' || doc.embeddingStatus === 'FAILED';
                 const isProcessing = !isReady && !isFailed;
 
                 return (

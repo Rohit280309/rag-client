@@ -45,17 +45,32 @@ export const ChatDashboard: React.FC = () => {
     }
   }, [currentChatId]);
 
-  const fetchDocuments = useCallback(async () => {
+  const fetchDocuments = useCallback(async (silent = false) => {
     try {
-      setIsLoadingDocuments(true);
+      if (!silent) {
+        setIsLoadingDocuments(true);
+      }
       const res = await getDocumentsApi();
       if (res.success && res.data) {
         setDocuments(res.data);
+        setAttachedDocuments((prev) =>
+          prev.map((attached) => {
+            const fresh = res.data?.find((d) => d.id === attached.id);
+            if (!fresh) return attached;
+            return {
+              ...attached,
+              status: fresh.status,
+              chunkCount: fresh.chunkCount,
+            };
+          })
+        );
       }
     } catch (err) {
       console.error('Failed to load documents:', err);
     } finally {
-      setIsLoadingDocuments(false);
+      if (!silent) {
+        setIsLoadingDocuments(false);
+      }
     }
   }, []);
 
@@ -63,6 +78,36 @@ export const ChatDashboard: React.FC = () => {
     fetchChats(true);
     fetchDocuments();
   }, []);
+
+  const hasProcessingDocuments = documents.some(
+    (doc) =>
+      doc.status !== 'READY' &&
+      doc.status !== 'FAILED' &&
+      doc.embeddingStatus !== 'COMPLETED' &&
+      doc.embeddingStatus !== 'FAILED'
+  );
+
+  useEffect(() => {
+    if (!hasProcessingDocuments) return;
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchDocuments(true);
+      }
+    }, 3000);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchDocuments(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hasProcessingDocuments, fetchDocuments]);
 
   useEffect(() => {
     if (!isSidebarOpen) return;
@@ -148,7 +193,7 @@ export const ChatDashboard: React.FC = () => {
       return [...prev, doc];
     });
 
-    fetchDocuments();
+    fetchDocuments(true);
   };
 
   const handleAttachExistingDocument = (doc: DocumentItem) => {
