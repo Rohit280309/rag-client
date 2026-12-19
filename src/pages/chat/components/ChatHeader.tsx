@@ -1,15 +1,24 @@
 import React from 'react';
 import { useAuth } from '../../../context/useAuth';
-import { BrainIcon, LogOutIcon, UserIcon, MenuIcon, XIcon } from '../../../components/Icons';
+import {
+  BrainIcon,
+  LogOutIcon,
+  UserIcon,
+  MenuIcon,
+  XIcon,
+  BarChartIcon,
+} from '../../../components/Icons';
 
 interface ChatHeaderProps {
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  onOpenUsage?: () => void;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
   isSidebarOpen = false,
   onToggleSidebar,
+  onOpenUsage,
 }) => {
   const { user, logout } = useAuth();
 
@@ -35,6 +44,18 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       </div>
 
       <div className="user-profile-bar">
+        {onOpenUsage && (
+          <button
+            type="button"
+            className="usage-trigger-btn"
+            onClick={onOpenUsage}
+            title="View your AI usage & cost"
+            aria-label="View your AI usage"
+          >
+            <BarChartIcon size={16} />
+            <span className="usage-trigger-label">Usage</span>
+          </button>
+        )}
         <div className="user-info-pill">
           <div className="avatar-circle">
             <UserIcon size={16} />

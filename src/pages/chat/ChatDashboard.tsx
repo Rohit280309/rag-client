@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ChatHeader } from './components/ChatHeader';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ChatMain, type ChatMessage } from './components/ChatMain';
+import { UsageDrawer } from './components/UsageDrawer';
 import {
   getChatsApi,
   getChatDetailsApi,
@@ -24,6 +25,7 @@ export const ChatDashboard: React.FC = () => {
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isUsageOpen, setIsUsageOpen] = useState(false);
 
   const fetchChats = useCallback(async (selectFirst = false) => {
     try {
@@ -327,6 +329,10 @@ export const ChatDashboard: React.FC = () => {
       <ChatHeader
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+        onOpenUsage={() => {
+          setIsSidebarOpen(false);
+          setIsUsageOpen(true);
+        }}
       />
 
       {/* Main Workspace */}
@@ -358,6 +364,12 @@ export const ChatDashboard: React.FC = () => {
           isLoading={isSending}
         />
       </div>
+
+      {/* Right Slide-Over Usage Summary Drawer */}
+      <UsageDrawer
+        isOpen={isUsageOpen}
+        onClose={() => setIsUsageOpen(false)}
+      />
     </div>
   );
 };
